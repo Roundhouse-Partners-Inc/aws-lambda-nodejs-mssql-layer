@@ -60,32 +60,85 @@ release tags.
 
 ### Run Tests
 
-The connection test needs a running SQL Server. Run it on the XPS or in CI --
-never start Docker (or a SQL Server container) on the Mac.
+The SQL Server connection test (`test/connection-test.js`) runs in GitHub
+Actions, on GitHub's own runners. Do not run it on the Mac (no Docker or SQL
+Server containers there), and not on the XPS: this repo is public, so it never
+uses the self-hosted XPS runners (Roundhouse-Infrastructure
+`docs/xps-github-runners.md`, "What runs where").
 
-- **Preferred:** open a PR against `main`. The `test` job in
-  `.github/workflows/build-and-release.yml` runs `test/connection-test.js`
-  against a SQL Server service container for every runtime in `versions.json`.
-  The `Layer checks passed` job passes only when every build and test passed;
-  it is the status check `main` requires before a PR can merge.
-  Dependabot auto-merge relies on the repository's **Allow auto-merge** setting
-  (Settings > General); it must stay on, or `gh pr merge --auto` fails.
-- **Interactive:** use the XPS test copy for this repo (see
-  Roundhouse-Infrastructure `docs/xps-github-runners.md`) and run the test
-  there against its SQL Server:
+To test a branch, start the **Build and Release Lambda Layer** workflow by hand
+on it. You need write access to this repo, the branch must be pushed here (not
+to a fork), and GitHub CLI 2.87.0 or newer (`gh --version`): older versions
+start the run but do not print its URL, so the watch step below stops with "no
+run ID". Pushing a branch alone starts nothing.
+
+The commands name this repository and github.com outright, so a different
+`origin`, `gh repo set-default`, `GH_REPO` or `GH_HOST` cannot send the push or
+the run somewhere else. The push goes over HTTPS; if Git has no GitHub login
+for that, run `gh auth setup-git` once.
 
 ```bash
-# On the XPS, not the Mac
-DB_SERVER=127.0.0.1 DB_USER=sa DB_PWD='<sa password>' DB_NAME=master \
-  node test/connection-test.js
+REPO=Roundhouse-Partners-Inc/aws-lambda-nodejs-mssql-layer
+BRANCH=my-branch
+RUN_URL=
+# Push only the branch (never tags) to this repo; start the run only if the push succeeded.
+# gh prints the new run's URL, which ends in its run ID.
+git push --no-follow-tags "https://github.com/${REPO}.git" "refs/heads/${BRANCH}:refs/heads/${BRANCH}" \
+  && RUN_URL=$(gh workflow run build-and-release.yml -R "github.com/${REPO}" --ref "$BRANCH") && echo "$RUN_URL"
+RUN_ID="${RUN_URL##*/}"
+# Follow that exact run; exits non-zero if any job fails
+gh run watch -R "github.com/${REPO}" "${RUN_ID:?no run ID: the push or dispatch failed, or gh printed no run URL}" --exit-status
 ```
+
+To build and test only some runtimes (default: every runtime in
+`versions.json`), use this block instead:
+
+```bash
+REPO=Roundhouse-Partners-Inc/aws-lambda-nodejs-mssql-layer
+BRANCH=my-branch
+RUN_URL=
+git push --no-follow-tags "https://github.com/${REPO}.git" "refs/heads/${BRANCH}:refs/heads/${BRANCH}" \
+  && RUN_URL=$(gh workflow run build-and-release.yml -R "github.com/${REPO}" --ref "$BRANCH" -f node_versions='["22"]') && echo "$RUN_URL"
+RUN_ID="${RUN_URL##*/}"
+gh run watch -R "github.com/${REPO}" "${RUN_ID:?no run ID: the push or dispatch failed, or gh printed no run URL}" --exit-status
+```
+
+Or on GitHub: **Actions** > **Build and Release Lambda Layer** > **Run
+workflow**, pick the branch under **Use workflow from**, and select **Run
+workflow**.
+
+Always pick a branch, never a tag: on a `v*.*.*` tag the same workflow creates
+a GitHub Release and publishes the layers to production AWS.
+
+Where the result appears:
+
+- The run URL printed above, or the **Actions** tab > **Build and Release
+  Lambda Layer**, filtered to your branch. To list your branch's manual runs:
+
+  ```bash
+  gh run list -R github.com/Roundhouse-Partners-Inc/aws-lambda-nodejs-mssql-layer --workflow build-and-release.yml --branch my-branch --event workflow_dispatch
+  ```
+
+- Inside the run, each `test (<version>)` job's **Run Tests** step shows the
+  test output; it ends with `All tests passed!` or `Test failed: <reason>`.
+  The **Layer checks passed** job is green only when every build and test
+  passed.
+- The built zips are attached to the run as `layer-node<version>` artifacts
+  for 30 days.
+
+Opening a PR against `main` runs the same build and test automatically. The
+**Layer checks passed** job is the status check `main` requires before a PR can
+merge. Dependabot auto-merge relies on the repository's **Allow auto-merge**
+setting (Settings > General); it must stay on, or `gh pr merge --auto` fails.
 
 ## CI/CD
 
 The GitHub Actions workflow automatically:
 
 1. Builds layers for the runtimes in `versions.json` (20, 22, and 24), on every
-   PR to `main` and on pushes to `main`
+   PR to `main`, on pushes to `main` that change the layer files (`package.json`,
+   `package-lock.json`, `versions.json`, `Dockerfile` or the workflow itself),
+   and when started by hand (see [Run Tests](#run-tests))
 2. Tests each layer against SQL Server in CI
 3. Publishes to Production AWS account (344349181969) on version tags
 

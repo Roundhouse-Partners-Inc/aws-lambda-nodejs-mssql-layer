@@ -22,16 +22,36 @@ Requires Docker. Builds target `linux/amd64` using AWS Lambda base images from `
 
 ## Testing
 
-Tests require a running SQL Server instance. Run these database tests on the XPS or in CI -- never start Docker (or a SQL Server container) on the Mac; a guard hook refuses local container starts.
+`test/connection-test.js` needs a running SQL Server, so it runs only in GitHub Actions on GitHub-hosted runners. Never start Docker (or a SQL Server container) on the Mac; a guard hook refuses local container starts. Do not use the XPS either: this repo is public, and public repos never use the self-hosted XPS runners (Roundhouse-Infrastructure `docs/xps-github-runners.md`).
 
-- **Preferred:** open a PR against `main` (a branch push alone does not run CI). The `test` job in `.github/workflows/build-and-release.yml` runs `test/connection-test.js` against a SQL Server service container for every runtime in `versions.json`; the `Layer checks passed` job sums up build and test as one status check for branch protection.
-- **Interactive:** use the XPS test copy for this repo (see Roundhouse-Infrastructure `docs/xps-github-runners.md`) and run the test there against its SQL Server:
+To test a branch, push it to this repo and start the build workflow on it by hand. Needs write access and GitHub CLI 2.87.0 or newer (older versions print no run URL, so the watch step stops with "no run ID"); a branch push alone runs nothing. The commands name the repo outright (push URL and `gh -R github.com/...`), so a different `origin`, `gh repo set-default`, `GH_REPO` or `GH_HOST` cannot redirect them, and the push sends only the branch, never tags (a pushed `v*.*.*` tag publishes to production). If HTTPS push has no login, run `gh auth setup-git` once.
 
 ```bash
-# On the XPS, not the Mac (set NODE_PATH if testing against the built layer)
-DB_SERVER=127.0.0.1 DB_USER=sa DB_PWD='<sa password>' DB_NAME=master \
-  node test/connection-test.js
+REPO=Roundhouse-Partners-Inc/aws-lambda-nodejs-mssql-layer
+BRANCH=my-branch
+RUN_URL=
+# Push only the branch (never tags) to this repo; start the run only if the push succeeded.
+# gh prints the new run's URL, which ends in its run ID.
+git push --no-follow-tags "https://github.com/${REPO}.git" "refs/heads/${BRANCH}:refs/heads/${BRANCH}" \
+  && RUN_URL=$(gh workflow run build-and-release.yml -R "github.com/${REPO}" --ref "$BRANCH") && echo "$RUN_URL"
+RUN_ID="${RUN_URL##*/}"
+# Follow that exact run; exits non-zero if any job fails
+gh run watch -R "github.com/${REPO}" "${RUN_ID:?no run ID: the push or dispatch failed, or gh printed no run URL}" --exit-status
 ```
+
+To run only some runtimes, use this block instead of the one above:
+
+```bash
+REPO=Roundhouse-Partners-Inc/aws-lambda-nodejs-mssql-layer
+BRANCH=my-branch
+RUN_URL=
+git push --no-follow-tags "https://github.com/${REPO}.git" "refs/heads/${BRANCH}:refs/heads/${BRANCH}" \
+  && RUN_URL=$(gh workflow run build-and-release.yml -R "github.com/${REPO}" --ref "$BRANCH" -f node_versions='["22"]') && echo "$RUN_URL"
+RUN_ID="${RUN_URL##*/}"
+gh run watch -R "github.com/${REPO}" "${RUN_ID:?no run ID: the push or dispatch failed, or gh printed no run URL}" --exit-status
+```
+
+Pick a branch, never a tag: on a `v*.*.*` tag the workflow also releases and publishes to production AWS. The result is in the Actions tab: each `test (<version>)` job's "Run Tests" step prints `All tests passed!` or `Test failed: ...`, and `Layer checks passed` is green only if every build and test passed. A PR against `main` runs the same jobs automatically; `Layer checks passed` is the required status check for branch protection.
 
 There is no test framework — `test/connection-test.js` is a standalone script that exits 0/1.
 
@@ -46,7 +66,7 @@ There is no test framework — `test/connection-test.js` is a standalone script 
 
 Three GitHub Actions workflows:
 
-1. **`build-and-release.yml`** — Builds and tests on every PR to main and on push to main. On version tags (`v*.*.*`), also creates a GitHub Release and publishes layers to AWS (Production account via OIDC chain through SharedServices).
+1. **`build-and-release.yml`** — Builds and tests on every PR to main, on pushes to main that touch the layer files, and on a manual run (`workflow_dispatch`, any branch). On version tags (`v*.*.*`), also creates a GitHub Release and publishes layers to AWS (Production account via OIDC chain through SharedServices).
 2. **`check-updates.yml`** — Weekly cron checks for new Lambda runtimes and mssql versions; opens a PR if changes found.
 3. **`dependabot-auto-merge.yml`** — Auto-merges minor/patch dependabot PRs once required checks pass (`gh pr merge --auto`).
 
