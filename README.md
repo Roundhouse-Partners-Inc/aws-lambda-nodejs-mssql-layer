@@ -116,7 +116,7 @@ Where the result appears:
   Lambda Layer**, filtered to your branch. To list your branch's manual runs:
 
   ```bash
-  gh run list --workflow build-and-release.yml --branch my-branch --event workflow_dispatch
+  gh run list -R Roundhouse-Partners-Inc/aws-lambda-nodejs-mssql-layer --workflow build-and-release.yml --branch my-branch --event workflow_dispatch
   ```
 
 - Inside the run, each `test (<version>)` job's **Run Tests** step shows the
