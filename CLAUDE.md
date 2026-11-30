@@ -24,23 +24,31 @@ Requires Docker. Builds target `linux/amd64` using AWS Lambda base images from `
 
 `test/connection-test.js` needs a running SQL Server, so it runs only in GitHub Actions on GitHub-hosted runners. Never start Docker (or a SQL Server container) on the Mac; a guard hook refuses local container starts. Do not use the XPS either: this repo is public, and public repos never use the self-hosted XPS runners (Roundhouse-Infrastructure `docs/xps-github-runners.md`).
 
-To test a branch, push it to this repo and start the build workflow on it by hand. Needs write access and GitHub CLI 2.87.0 or newer (older versions print no run URL, so the watch step stops with "no run ID"); a branch push alone runs nothing.
+To test a branch, push it to this repo and start the build workflow on it by hand. Needs write access and GitHub CLI 2.87.0 or newer (older versions print no run URL, so the watch step stops with "no run ID"); a branch push alone runs nothing. The commands name the repo outright (push URL and `gh -R`), so a different `origin`, `gh repo set-default` or `GH_REPO` cannot redirect them, and the push sends only the branch, never tags (a pushed `v*.*.*` tag publishes to production). If HTTPS push has no login, run `gh auth setup-git` once.
 
 ```bash
+REPO=Roundhouse-Partners-Inc/aws-lambda-nodejs-mssql-layer
+BRANCH=my-branch
 RUN_URL=
-# Dispatch only if the push succeeded; gh prints the new run's URL, which ends in its run ID; watch that exact run
-git push -u origin my-branch && RUN_URL=$(gh workflow run build-and-release.yml --ref my-branch) && echo "$RUN_URL"
+# Push only the branch (never tags) to this repo; start the run only if the push succeeded.
+# gh prints the new run's URL, which ends in its run ID.
+git push --no-follow-tags "https://github.com/${REPO}.git" "refs/heads/${BRANCH}:refs/heads/${BRANCH}" \
+  && RUN_URL=$(gh workflow run build-and-release.yml -R "$REPO" --ref "$BRANCH") && echo "$RUN_URL"
 RUN_ID="${RUN_URL##*/}"
-gh run watch "${RUN_ID:?no run ID: the push or dispatch failed, or gh printed no run URL}" --exit-status
+# Follow that exact run; exits non-zero if any job fails
+gh run watch -R "$REPO" "${RUN_ID:?no run ID: the push or dispatch failed, or gh printed no run URL}" --exit-status
 ```
 
 To run only some runtimes, use this block instead of the one above:
 
 ```bash
+REPO=Roundhouse-Partners-Inc/aws-lambda-nodejs-mssql-layer
+BRANCH=my-branch
 RUN_URL=
-git push -u origin my-branch && RUN_URL=$(gh workflow run build-and-release.yml --ref my-branch -f node_versions='["22"]') && echo "$RUN_URL"
+git push --no-follow-tags "https://github.com/${REPO}.git" "refs/heads/${BRANCH}:refs/heads/${BRANCH}" \
+  && RUN_URL=$(gh workflow run build-and-release.yml -R "$REPO" --ref "$BRANCH" -f node_versions='["22"]') && echo "$RUN_URL"
 RUN_ID="${RUN_URL##*/}"
-gh run watch "${RUN_ID:?no run ID: the push or dispatch failed, or gh printed no run URL}" --exit-status
+gh run watch -R "$REPO" "${RUN_ID:?no run ID: the push or dispatch failed, or gh printed no run URL}" --exit-status
 ```
 
 Pick a branch, never a tag: on a `v*.*.*` tag the workflow also releases and publishes to production AWS. The result is in the Actions tab: each `test (<version>)` job's "Run Tests" step prints `All tests passed!` or `Test failed: ...`, and `Layer checks passed` is green only if every build and test passed. A PR against `main` runs the same jobs automatically; `Layer checks passed` is the required status check for branch protection.
