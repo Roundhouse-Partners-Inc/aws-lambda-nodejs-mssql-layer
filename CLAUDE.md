@@ -27,10 +27,16 @@ Requires Docker. Builds target `linux/amd64` using AWS Lambda base images from `
 To test a branch, push it to this repo and start the build workflow on it by hand (needs write access; a branch push alone runs nothing):
 
 ```bash
-gh workflow run build-and-release.yml --ref my-branch   # optional: -f node_versions='["22"]'
-gh run list --workflow build-and-release.yml --branch my-branch --event workflow_dispatch
-RUN_ID=$(gh run list --workflow build-and-release.yml --branch my-branch --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId')
-gh run watch "$RUN_ID" --exit-status
+# gh prints the new run's URL, which ends in its run ID; watch that exact run
+RUN_URL=$(gh workflow run build-and-release.yml --ref my-branch) && echo "$RUN_URL"
+RUN_ID="${RUN_URL##*/}"
+gh run watch "${RUN_ID:?no run ID: the dispatch failed or returned no run URL}" --exit-status
+```
+
+To run only some runtimes, start it with this line instead of the `RUN_URL=` line above, then run the same last two lines:
+
+```bash
+RUN_URL=$(gh workflow run build-and-release.yml --ref my-branch -f node_versions='["22"]') && echo "$RUN_URL"
 ```
 
 Pick a branch, never a tag: on a `v*.*.*` tag the workflow also releases and publishes to production AWS. The result is in the Actions tab: each `test (<version>)` job's "Run Tests" step prints `All tests passed!` or `Test failed: ...`, and `Layer checks passed` is green only if every build and test passed. A PR against `main` runs the same jobs automatically; `Layer checks passed` is the required status check for branch protection.

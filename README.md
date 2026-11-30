@@ -72,9 +72,19 @@ on it. You need write access to this repo, and the branch must be pushed here
 
 ```bash
 git push -u origin my-branch
-gh workflow run build-and-release.yml --ref my-branch
-# Optional: only some runtimes (default: every runtime in versions.json)
-gh workflow run build-and-release.yml --ref my-branch -f node_versions='["22"]'
+# Start the run; gh prints the new run's URL, which ends in its run ID
+RUN_URL=$(gh workflow run build-and-release.yml --ref my-branch) && echo "$RUN_URL"
+RUN_ID="${RUN_URL##*/}"
+# Follow that exact run; exits non-zero if any job fails
+gh run watch "${RUN_ID:?no run ID: the dispatch failed or returned no run URL}" --exit-status
+```
+
+To build and test only some runtimes (default: every runtime in
+`versions.json`), start the run with this line instead of the `RUN_URL=` line
+above, then continue with the same last two lines:
+
+```bash
+RUN_URL=$(gh workflow run build-and-release.yml --ref my-branch -f node_versions='["22"]') && echo "$RUN_URL"
 ```
 
 Or on GitHub: **Actions** > **Build and Release Lambda Layer** > **Run
@@ -86,13 +96,11 @@ a GitHub Release and publishes the layers to production AWS.
 
 Where the result appears:
 
-- **Actions** tab > **Build and Release Lambda Layer**, filtered to your
-  branch. From the terminal:
+- The run URL printed above, or the **Actions** tab > **Build and Release
+  Lambda Layer**, filtered to your branch. To list your branch's manual runs:
 
   ```bash
   gh run list --workflow build-and-release.yml --branch my-branch --event workflow_dispatch
-  RUN_ID=$(gh run list --workflow build-and-release.yml --branch my-branch --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId')
-  gh run watch "$RUN_ID" --exit-status
   ```
 
 - Inside the run, each `test (<version>)` job's **Run Tests** step shows the
