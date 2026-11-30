@@ -72,10 +72,10 @@ to a fork), and GitHub CLI 2.87.0 or newer (`gh --version`): older versions
 start the run but do not print its URL, so the watch step below stops with "no
 run ID". Pushing a branch alone starts nothing.
 
-The commands name this repository outright, so a different `origin`,
-`gh repo set-default` or `GH_REPO` cannot send the push or the run somewhere
-else. The push goes over HTTPS; if Git has no GitHub login for that, run
-`gh auth setup-git` once.
+The commands name this repository and github.com outright, so a different
+`origin`, `gh repo set-default`, `GH_REPO` or `GH_HOST` cannot send the push or
+the run somewhere else. The push goes over HTTPS; if Git has no GitHub login
+for that, run `gh auth setup-git` once.
 
 ```bash
 REPO=Roundhouse-Partners-Inc/aws-lambda-nodejs-mssql-layer
@@ -84,10 +84,10 @@ RUN_URL=
 # Push only the branch (never tags) to this repo; start the run only if the push succeeded.
 # gh prints the new run's URL, which ends in its run ID.
 git push --no-follow-tags "https://github.com/${REPO}.git" "refs/heads/${BRANCH}:refs/heads/${BRANCH}" \
-  && RUN_URL=$(gh workflow run build-and-release.yml -R "$REPO" --ref "$BRANCH") && echo "$RUN_URL"
+  && RUN_URL=$(gh workflow run build-and-release.yml -R "github.com/${REPO}" --ref "$BRANCH") && echo "$RUN_URL"
 RUN_ID="${RUN_URL##*/}"
 # Follow that exact run; exits non-zero if any job fails
-gh run watch -R "$REPO" "${RUN_ID:?no run ID: the push or dispatch failed, or gh printed no run URL}" --exit-status
+gh run watch -R "github.com/${REPO}" "${RUN_ID:?no run ID: the push or dispatch failed, or gh printed no run URL}" --exit-status
 ```
 
 To build and test only some runtimes (default: every runtime in
@@ -98,9 +98,9 @@ REPO=Roundhouse-Partners-Inc/aws-lambda-nodejs-mssql-layer
 BRANCH=my-branch
 RUN_URL=
 git push --no-follow-tags "https://github.com/${REPO}.git" "refs/heads/${BRANCH}:refs/heads/${BRANCH}" \
-  && RUN_URL=$(gh workflow run build-and-release.yml -R "$REPO" --ref "$BRANCH" -f node_versions='["22"]') && echo "$RUN_URL"
+  && RUN_URL=$(gh workflow run build-and-release.yml -R "github.com/${REPO}" --ref "$BRANCH" -f node_versions='["22"]') && echo "$RUN_URL"
 RUN_ID="${RUN_URL##*/}"
-gh run watch -R "$REPO" "${RUN_ID:?no run ID: the push or dispatch failed, or gh printed no run URL}" --exit-status
+gh run watch -R "github.com/${REPO}" "${RUN_ID:?no run ID: the push or dispatch failed, or gh printed no run URL}" --exit-status
 ```
 
 Or on GitHub: **Actions** > **Build and Release Lambda Layer** > **Run
@@ -116,7 +116,7 @@ Where the result appears:
   Lambda Layer**, filtered to your branch. To list your branch's manual runs:
 
   ```bash
-  gh run list -R Roundhouse-Partners-Inc/aws-lambda-nodejs-mssql-layer --workflow build-and-release.yml --branch my-branch --event workflow_dispatch
+  gh run list -R github.com/Roundhouse-Partners-Inc/aws-lambda-nodejs-mssql-layer --workflow build-and-release.yml --branch my-branch --event workflow_dispatch
   ```
 
 - Inside the run, each `test (<version>)` job's **Run Tests** step shows the
