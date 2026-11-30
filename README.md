@@ -91,7 +91,8 @@ Where the result appears:
 
   ```bash
   gh run list --workflow build-and-release.yml --branch my-branch --event workflow_dispatch
-  gh run watch <run-id> --exit-status
+  RUN_ID=$(gh run list --workflow build-and-release.yml --branch my-branch --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId')
+  gh run watch "$RUN_ID" --exit-status
   ```
 
 - Inside the run, each `test (<version>)` job's **Run Tests** step shows the
