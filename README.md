@@ -80,11 +80,13 @@ gh run watch "${RUN_ID:?no run ID: the dispatch failed or returned no run URL}" 
 ```
 
 To build and test only some runtimes (default: every runtime in
-`versions.json`), start the run with this line instead of the `RUN_URL=` line
-above, then continue with the same last two lines:
+`versions.json`), push the branch as above, then run this block instead of
+the three `RUN_URL`, `RUN_ID` and `gh run watch` lines:
 
 ```bash
 RUN_URL=$(gh workflow run build-and-release.yml --ref my-branch -f node_versions='["22"]') && echo "$RUN_URL"
+RUN_ID="${RUN_URL##*/}"
+gh run watch "${RUN_ID:?no run ID: the dispatch failed or returned no run URL}" --exit-status
 ```
 
 Or on GitHub: **Actions** > **Build and Release Lambda Layer** > **Run
