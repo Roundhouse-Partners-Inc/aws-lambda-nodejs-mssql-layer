@@ -9,7 +9,7 @@ AWS Lambda Layer providing the `mssql` npm package for SQL Server connectivity i
 ## Build Commands
 
 ```bash
-# Build layer for default Node.js version (22)
+# Build layer for the default Node.js version (`NODE_VERSION` default in build.sh)
 ./build.sh
 
 # Build for a specific version
@@ -18,7 +18,7 @@ AWS Lambda Layer providing the `mssql` npm package for SQL Server connectivity i
 # Output: dist/nodejs-mssql-layer-node{VERSION}.zip
 ```
 
-Requires Docker. Builds target `linux/amd64` using AWS Lambda base images from `public.ecr.aws/lambda/nodejs`.
+Requires Docker, which is not run on the Mac: build through the workflow as described under Testing. Builds target `linux/amd64` using AWS Lambda base images from `public.ecr.aws/lambda/nodejs`.
 
 ## Testing
 
