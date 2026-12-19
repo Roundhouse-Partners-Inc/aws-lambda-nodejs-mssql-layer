@@ -159,4 +159,4 @@ workflows to run** on the PR before they run and before it can merge.
 
 | Package | Version |
 |---------|---------|
-| mssql   | ^12.5.0 |
+| mssql   | ^12.8.4 |

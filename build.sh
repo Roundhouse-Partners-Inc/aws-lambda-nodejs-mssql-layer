@@ -6,6 +6,12 @@ NODE_VERSION="${1:-22}"
 LAYER_NAME="nodejs-mssql-layer"
 OUTPUT_DIR="dist"
 
+# tedious 20 (via mssql 12.8) needs Node.js 22+; a Node.js 20 build installs but fails at runtime.
+if [[ ! "${NODE_VERSION}" =~ ^[0-9]+$ ]] || (( NODE_VERSION < 22 )); then
+  echo "Node.js ${NODE_VERSION} is not supported: this layer needs Node.js 22 or newer." >&2
+  exit 1
+fi
+
 echo "Building Lambda layer for Node.js ${NODE_VERSION}..."
 
 # Create output directory
