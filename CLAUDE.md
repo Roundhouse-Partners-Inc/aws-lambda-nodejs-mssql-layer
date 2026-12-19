@@ -13,7 +13,7 @@ AWS Lambda Layer providing the `mssql` npm package for SQL Server connectivity i
 ./build.sh
 
 # Build for a specific version
-./build.sh 20
+./build.sh 24
 
 # Output: dist/nodejs-mssql-layer-node{VERSION}.zip
 ```
