@@ -4,7 +4,6 @@ AWS Lambda Layer providing [mssql](https://www.npmjs.com/package/mssql) for SQL 
 
 ## Supported Runtimes
 
-- Node.js 20.x
 - Node.js 22.x
 - Node.js 24.x
 
@@ -55,7 +54,7 @@ release tags.
 ./build.sh
 
 # Build for specific version
-./build.sh 20
+./build.sh 24
 ```
 
 ### Run Tests
@@ -135,7 +134,7 @@ setting (Settings > General); it must stay on, or `gh pr merge --auto` fails.
 
 The GitHub Actions workflow automatically:
 
-1. Builds layers for the runtimes in `versions.json` (20, 22, and 24), on every
+1. Builds layers for the runtimes in `versions.json` (22 and 24), on every
    PR to `main`, on pushes to `main` that change the layer files (`package.json`,
    `package-lock.json`, `versions.json`, `Dockerfile` or the workflow itself),
    and when started by hand (see [Run Tests](#run-tests))
@@ -160,4 +159,4 @@ workflows to run** on the PR before they run and before it can merge.
 
 | Package | Version |
 |---------|---------|
-| mssql   | ^12.5.0 |
+| mssql   | ^12.8.4 |
