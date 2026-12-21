@@ -4,8 +4,7 @@
 
 An AWS Lambda Layer that ships the [mssql](https://www.npmjs.com/package/mssql) npm package (SQL Server client) so
 Node.js Lambda functions can connect to SQL Server without bundling the driver. It holds no application code: each
-build is a zip containing only `node_modules`. Roundhouse Lambda functions (for example the Verizon CVAA handlers)
-attach it. Status: active. Published layers live in the Production AWS account (344349181969), region us-east-1,
+build is a zip containing only `node_modules`. Roundhouse Lambda functions attach it. Status: active. Published layers live in the Production AWS account (344349181969), region us-east-1,
 under the layer name `nodejs-mssql-layer`.
 
 Supported runtimes: Node.js 22.x and 24.x (the list is `versions.json`). Node.js 20 was dropped because tedious 20
@@ -14,7 +13,7 @@ Supported runtimes: Node.js 22.x and 24.x (the list is `versions.json`). Node.js
 ## How it works
 
 - Language and versions: Node.js 22 and 24 on Amazon Linux (AWS Lambda base images from `public.ecr.aws/lambda/nodejs`),
-  built for `linux/amd64`. Single dependency: `mssql` (`^12.8.4`); the lockfile pins about 50 transitive packages
+  built for `linux/amd64`. Single dependency: `mssql` (`^12.8.4`); the lockfile pins about 70 transitive packages
   (tedious, Azure identity SDK and others).
 - Layout:
   - `versions.json`: the source of truth for supported Node.js runtimes; CI builds a matrix from it.
@@ -109,8 +108,8 @@ GitHub OIDC, with no stored AWS keys: `GitHubActionsDeployRole` in SharedService
 ## Tests and CI
 
 The SQL Server connection test (`test/connection-test.js`) runs in GitHub
-Actions, on GitHub's own runners. Do not run it on a developer workstation (no Docker or SQL
-Server containers there), and not on the XPS: this repo is public, so it never
+Actions, on GitHub's own runners. Docker is not run on the maintainer's Mac, so builds and tests normally run in CI
+(you can still build locally, see Setup). Do not run it on the XPS: this repo is public, so it never
 uses the self-hosted XPS runners (Roundhouse-Infrastructure
 `docs/xps-github-runners.md`, "What runs where").
 
