@@ -197,10 +197,12 @@ setting (Settings > General); it must stay on, or `gh pr merge --auto` fails.
   **Allow GitHub Actions to create and approve pull requests** stays off.
 - Keep **Layer checks passed** required on `main` (Settings > Branches). Without it, auto-merge does not wait for the
   tests.
-- Major updates, which include the GitHub Actions updates, stay open for a person to review and merge.
+- Major updates, which include the GitHub Actions updates, stay open for a person to review and merge. A minor update can
+  still bring in a new major version of an indirect dependency; the tests are the guard there.
 - The runtime check reports in the issue "Runtime updates available". Close it to skip a proposal; a new issue opens only
   when the list of versions changes.
-- A merge to `main` publishes nothing. See [Release](#release).
+- An auto-merged update starts no build on `main`; its PR was tested, and the release tag builds and tests again. A merge
+  publishes nothing. See [Release](#release).
 
 ## Release
 

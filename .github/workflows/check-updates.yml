@@ -37,11 +37,8 @@ jobs:
 
           # Discover only Node.js 22+: tedious 20 (via mssql 12.8) needs Promise.withResolvers,
           # which Node.js 20 lacks (2026-12-19). Node.js 18 was already retired.
-          if ! NEW_NODE=$(curl --fail --silent --show-error --max-time 30 "https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html" | \
-            grep -oP 'nodejs\K\d+(?=\.x)' | sort -nu | awk '$1 >= 22' | paste -sd, -) || [ -z "$NEW_NODE" ]; then
-            echo "::warning::Could not read the Lambda runtime list; skipping the Node.js comparison."
-            NEW_NODE="$CURRENT_NODE"
-          fi
+          NEW_NODE=$(curl --fail --silent --show-error --retry 3 --max-time 30 "https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html" | \
+            grep -oP 'nodejs\K\d+(?=\.x)' | sort -nu | awk '$1 >= 22' | paste -sd, -)
           NEW_MSSQL_MAJOR=$(npm view mssql version | cut -d. -f1)
 
           # Both values come from outside this repository: accept digits (and commas) only.
@@ -77,7 +74,7 @@ jobs:
           if [ "$NEW_MSSQL" != "$CURRENT_MSSQL" ]; then
             BODY+=$'\n\n'"- mssql major version: \`$NEW_MSSQL\` available, \`$CURRENT_MSSQL\` in \`package.json\`"
           fi
-          BODY+=$'\n\n'"To take an update, open a pull request with the change. To skip it, close this issue; the check opens a new one only when this list changes."
+          BODY+=$'\n\n'"To take an update, open a pull request with the change and close this issue with it. To skip it, close this issue; the check opens a new one only when this list changes."
 
           ISSUE=$(gh api --paginate "repos/$REPO/issues?creator=github-actions%5Bbot%5D&state=all&per_page=100" | \
             jq -s --arg title "$TITLE" 'add | map(select(.title == $title and .pull_request == null)) | max_by(.number) // empty')
