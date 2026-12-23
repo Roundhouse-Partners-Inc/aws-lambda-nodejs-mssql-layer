@@ -186,24 +186,23 @@ setting (Settings > General); it must stay on, or `gh pr merge --auto` fails.
   It tests each layer against SQL Server 2022 in CI. On a `v*.*.*` tag it also creates a GitHub Release and publishes
   to production AWS.
 - **Check for Runtime Updates** (`check-updates.yml`): weekly (Mondays 09:00 UTC) checks for new Lambda runtimes and
-  new mssql versions, and opens a PR if there are changes.
+  new mssql major versions. If it finds any, it opens one issue, or updates the one that is open. It never changes code.
 - **Dependabot auto-merge** (`dependabot-auto-merge.yml`): auto-merges minor and patch Dependabot PRs once required
   checks pass (`gh pr merge --auto`). Dependabot itself is configured in `.github/dependabot.yml` (npm and GitHub
   Actions, weekly).
 
-### Enable automated update pull requests
+### Automatic updates
 
-In repository **Settings > Actions > General > Workflow permissions**, enable
-**Allow GitHub Actions to create and approve pull requests**. If the setting is
-locked, an organization administrator must enable it in the organization Actions
-policy first. The workflow already requests `contents: write` and
-`pull-requests: write`; those token scopes do not override this policy.
-
-After enabling the setting, run **Check for Runtime Updates** manually and verify
-that it creates an update PR when changes are available. That PR is opened with
-`GITHUB_TOKEN`, so its build and SQL Server test runs start in an
-approval-required state: someone with write access must select **Approve
-workflows to run** on the PR before they run and before it can merge.
+- Minor and patch Dependabot PRs merge by themselves after **Layer checks passed** succeeds. No approval is involved, so
+  **Allow GitHub Actions to create and approve pull requests** stays off.
+- Keep **Layer checks passed** required on `main` (Settings > Branches). Without it, auto-merge does not wait for the
+  tests.
+- Major updates, which include the GitHub Actions updates, stay open for a person to review and merge. A minor update can
+  still bring in a new major version of an indirect dependency; the tests are the guard there.
+- The runtime check reports in the issue "Runtime updates available". Close it to skip a proposal; a new issue opens only
+  when the list of versions changes.
+- An auto-merged update starts no build on `main`; its PR was tested, and the release tag builds and tests again. A merge
+  publishes nothing. See [Release](#release).
 
 ## Release
 

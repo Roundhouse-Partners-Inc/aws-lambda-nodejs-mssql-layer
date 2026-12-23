@@ -5,9 +5,19 @@ on:
     - cron: '0 9 * * 1'  # Weekly on Monday at 9am UTC
   workflow_dispatch:
 
+# Read the code and write one issue; nothing else.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+  issues: write
+
+# One run at a time, so two runs cannot both open the issue.
+concurrency:
+  group: check-updates
+
+# "shell: bash" turns on pipefail, so a failed request stops the run.
+defaults:
+  run:
+    shell: bash
 
 jobs:
   check-updates:
@@ -17,139 +27,67 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
-          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Get supported Lambda Node.js versions
-        id: nodejs
-        run: |
-          # Discover only Node.js 22+: tedious 20 (via mssql 12.8) needs Promise.withResolvers,
-          # which Node.js 20 lacks (2026-12-19). Node.js 18 was already retired.
-          if ! VERSIONS=$(curl --fail --silent --show-error --max-time 30 "https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html" | \
-            grep -oP 'nodejs\d+\.x' | grep -oP '\d+' | sort -n | uniq | \
-            awk '$1 >= 22' | tr '\n' ',' | sed 's/,$//'); then
-            VERSIONS=""
-          fi
-          if [ -z "$VERSIONS" ]; then
-            VERSIONS=$(jq -r '.node_versions | map(tonumber) | map(select(. >= 22)) | sort | unique | join(",")' versions.json)
-          fi
-          echo "versions=$VERSIONS" >> $GITHUB_OUTPUT
-
-          # Convert to JSON array for matrix
-          JSON_ARRAY=$(echo "$VERSIONS" | sed 's/,/","/g' | sed 's/^/["/' | sed 's/$/"]/')
-          echo "json_array=$JSON_ARRAY" >> $GITHUB_OUTPUT
-
-      - name: Get latest mssql npm version
-        id: mssql
-        run: |
-          LATEST=$(npm view mssql version)
-          [ -z "$LATEST" ] && LATEST="12.0.0"
-          echo "version=$LATEST" >> $GITHUB_OUTPUT
-
-      - name: Get current versions
-        id: current
-        run: |
-          # Extract current Node.js versions from versions.json
-          NODE_VERSIONS=$(cat versions.json | jq -r '.node_versions | join(",")')
-          MSSQL=$(grep -oP '"mssql": "\^\K[^"]+' package.json || echo "12.0.0")
-          echo "node=$NODE_VERSIONS" >> $GITHUB_OUTPUT
-          echo "mssql=$MSSQL" >> $GITHUB_OUTPUT
-
-      - name: Determine updates needed
+      - name: Compare versions
         id: update
         run: |
-          NEW_NODE="${{ steps.nodejs.outputs.versions }}"
-          NEW_MSSQL="${{ steps.mssql.outputs.version }}"
-          CURRENT_NODE="${{ steps.current.outputs.node }}"
-          CURRENT_MSSQL="${{ steps.current.outputs.mssql }}"
+          CURRENT_NODE=$(jq -r '.node_versions | map(tonumber) | sort | join(",")' versions.json)
+          CURRENT_MSSQL_MAJOR=$(jq -r '.dependencies.mssql' package.json | grep -oE '[0-9]+' | head -n 1)
 
-          # Check if mssql major version changed
-          NEW_MSSQL_MAJOR=$(echo $NEW_MSSQL | cut -d. -f1)
-          CURRENT_MSSQL_MAJOR=$(echo $CURRENT_MSSQL | cut -d. -f1)
+          # Discover only Node.js 22+: tedious 20 (via mssql 12.8) needs Promise.withResolvers,
+          # which Node.js 20 lacks (2026-12-19). Node.js 18 was already retired.
+          NEW_NODE=$(curl --fail --silent --show-error --retry 3 --max-time 30 "https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html" | \
+            grep -oP 'nodejs\K\d+(?=\.x)' | sort -nu | awk '$1 >= 22' | paste -sd, -)
+          NEW_MSSQL_MAJOR=$(npm view mssql version | cut -d. -f1)
 
-          NEEDS_UPDATE=false
-          MSSQL_CHANGED=false
-          NODE_CHANGED=false
+          # Both values come from outside this repository: accept digits (and commas) only.
+          [[ "$NEW_NODE" =~ ^[0-9]+(,[0-9]+)*$ ]]
+          [[ "$NEW_MSSQL_MAJOR" =~ ^[0-9]+$ ]]
 
-          # Detect mssql major version change
-          if [ "$NEW_MSSQL_MAJOR" != "$CURRENT_MSSQL_MAJOR" ]; then
-            NEEDS_UPDATE=true
-            MSSQL_CHANGED=true
-          fi
+          echo "Node.js: current $CURRENT_NODE, available $NEW_NODE"
+          echo "mssql major: current $CURRENT_MSSQL_MAJOR, available $NEW_MSSQL_MAJOR"
+          {
+            echo "current_node=$CURRENT_NODE"
+            echo "new_node=$NEW_NODE"
+            echo "current_mssql=$CURRENT_MSSQL_MAJOR"
+            echo "new_mssql=$NEW_MSSQL_MAJOR"
+          } >> "$GITHUB_OUTPUT"
 
-          # Detect Node.js version change
-          if [ "$NEW_NODE" != "$CURRENT_NODE" ]; then
-            NEEDS_UPDATE=true
-            NODE_CHANGED=true
-          fi
-
-          echo "node_versions=$NEW_NODE" >> $GITHUB_OUTPUT
-          echo "node_json=${{ steps.nodejs.outputs.json_array }}" >> $GITHUB_OUTPUT
-          echo "mssql_new=$NEW_MSSQL" >> $GITHUB_OUTPUT
-          echo "needs_update=$NEEDS_UPDATE" >> $GITHUB_OUTPUT
-          echo "mssql_changed=$MSSQL_CHANGED" >> $GITHUB_OUTPUT
-          echo "node_changed=$NODE_CHANGED" >> $GITHUB_OUTPUT
-
-      - name: Update package.json
-        if: steps.update.outputs.mssql_changed == 'true'
-        run: |
-          MSSQL="${{ steps.update.outputs.mssql_new }}"
-          MAJOR=$(echo $MSSQL | cut -d. -f1)
-          sed -i "s/\"mssql\": \"\\^[^\"]*\"/\"mssql\": \"^$MAJOR.0.0\"/" package.json
-          npm install --package-lock-only
-
-      - name: Update versions.json
-        if: steps.update.outputs.node_changed == 'true'
-        run: |
-          NODE_JSON="${{ steps.update.outputs.node_json }}"
-          # Update versions.json with new Node.js versions
-          echo "{\"node_versions\": $NODE_JSON}" | jq '.' > versions.json
-
-      - name: Create PR for updates
-        if: steps.update.outputs.needs_update == 'true'
+      # One issue, found by its author and title. An open issue is updated in place. A closed one
+      # means "decided": it stays closed until the proposal itself changes.
+      - name: Open or update the issue
+        if: steps.update.outputs.new_node != steps.update.outputs.current_node || steps.update.outputs.new_mssql != steps.update.outputs.current_mssql
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          CURRENT_NODE: ${{ steps.update.outputs.current_node }}
+          NEW_NODE: ${{ steps.update.outputs.new_node }}
+          CURRENT_MSSQL: ${{ steps.update.outputs.current_mssql }}
+          NEW_MSSQL: ${{ steps.update.outputs.new_mssql }}
         run: |
-          BRANCH="chore/update-runtimes-$(date +%Y%m%d)"
-
-          # Check if a PR already exists for this branch
-          EXISTING_PR=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
-          if [ -n "$EXISTING_PR" ]; then
-            echo "PR #$EXISTING_PR already exists for branch $BRANCH, skipping"
-            exit 0
+          TITLE="Runtime updates available"
+          BODY="The weekly runtime check found versions this layer does not build for yet."
+          if [ "$NEW_NODE" != "$CURRENT_NODE" ]; then
+            BODY+=$'\n\n'"- Node.js Lambda runtimes: \`$NEW_NODE\` available, \`$CURRENT_NODE\` in \`versions.json\`"
           fi
-
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-          # Build commit message and PR body based on what changed
-          CHANGES=""
-          FILES_TO_ADD=""
-
-          if [ "${{ steps.update.outputs.node_changed }}" == "true" ]; then
-            CHANGES="${CHANGES}- Node.js Lambda runtimes: ${{ steps.update.outputs.node_versions }}\n"
-            FILES_TO_ADD="${FILES_TO_ADD} versions.json"
+          if [ "$NEW_MSSQL" != "$CURRENT_MSSQL" ]; then
+            BODY+=$'\n\n'"- mssql major version: \`$NEW_MSSQL\` available, \`$CURRENT_MSSQL\` in \`package.json\`"
           fi
+          BODY+=$'\n\n'"To take an update, open a pull request with the change and close this issue with it. To skip it, close this issue; the check opens a new one only when this list changes."
 
-          if [ "${{ steps.update.outputs.mssql_changed }}" == "true" ]; then
-            CHANGES="${CHANGES}- mssql package: ${{ steps.update.outputs.mssql_new }}\n"
-            FILES_TO_ADD="${FILES_TO_ADD} package.json package-lock.json"
+          ISSUE=$(gh api --paginate "repos/$REPO/issues?creator=github-actions%5Bbot%5D&state=all&per_page=100" | \
+            jq -s --arg title "$TITLE" 'add | map(select(.title == $title and .pull_request == null)) | max_by(.number) // empty')
+
+          if [ -n "$ISSUE" ]; then
+            NUMBER=$(jq -r '.number' <<< "$ISSUE")
+            if [ "$(jq -r '.body' <<< "$ISSUE")" = "$BODY" ]; then
+              echo "Issue #$NUMBER already lists this proposal; nothing to do."
+              exit 0
+            fi
+            if [ "$(jq -r '.state' <<< "$ISSUE")" = open ]; then
+              gh api -X PATCH "repos/$REPO/issues/$NUMBER" -f body="$BODY" --jq '"Updated " + .html_url'
+              exit 0
+            fi
           fi
-
-          # Delete existing remote branch if it exists (stale from failed run)
-          git push origin --delete "$BRANCH" 2>/dev/null || true
-
-          git checkout -b "$BRANCH"
-          git add $FILES_TO_ADD
-          git commit -m "chore: update Lambda runtimes
-
-          $(echo -e "$CHANGES")"
-
-          git push origin "$BRANCH"
-
-          gh pr create \
-            --title "chore: update Lambda runtimes" \
-            --body "## Summary
-          $(echo -e "$CHANGES")
-          This PR was automatically generated by the Check for Runtime Updates workflow." \
-            --base main \
-            --head "$BRANCH"
+          gh api -X POST "repos/$REPO/issues" -f title="$TITLE" -f body="$BODY" --jq '"Opened " + .html_url'

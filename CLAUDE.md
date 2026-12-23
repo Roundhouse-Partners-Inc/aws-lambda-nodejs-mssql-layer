@@ -67,7 +67,7 @@ There is no test framework — `test/connection-test.js` is a standalone script 
 Three GitHub Actions workflows:
 
 1. **`build-and-release.yml`** — Builds and tests on every PR to main, on pushes to main that touch the layer files, and on a manual run (`workflow_dispatch`, any branch). On version tags (`v*.*.*`), also creates a GitHub Release and publishes layers to AWS (Production account via OIDC chain through SharedServices).
-2. **`check-updates.yml`** — Weekly cron checks for new Lambda runtimes and mssql versions; opens a PR if changes found.
+2. **`check-updates.yml`** — Weekly cron checks for new Lambda runtimes and mssql major versions; opens or updates one issue ("Runtime updates available"), never a PR.
 3. **`dependabot-auto-merge.yml`** — Auto-merges minor/patch dependabot PRs once required checks pass (`gh pr merge --auto`).
 
 **To release:** Create and push a version tag (e.g., `git tag v1.2.0 && git push origin v1.2.0`).
