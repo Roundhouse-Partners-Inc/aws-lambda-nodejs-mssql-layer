@@ -195,6 +195,8 @@ setting (Settings > General); it must stay on, or `gh pr merge --auto` fails.
 
 - Minor and patch Dependabot PRs merge by themselves after **Layer checks passed** succeeds. No approval is involved, so
   **Allow GitHub Actions to create and approve pull requests** stays off.
+- A daily run picks up minor and patch updates that are open without auto-merge, for example after a failed run. To hold
+  an update back, convert its PR to a draft; turning off auto-merge alone lasts only until the next daily run.
 - Keep **Layer checks passed** required on `main` (Settings > Branches). Without it, auto-merge does not wait for the
   tests.
 - Major updates, which include the GitHub Actions updates, stay open for a person to review and merge. A minor update can

@@ -2,6 +2,8 @@ name: Dependabot Auto-Merge
 
 on:
   pull_request:
+  schedule:
+    - cron: '37 12 * * *'  # Daily, for updates the job below never reached
 
 permissions:
   contents: write
@@ -25,4 +27,42 @@ jobs:
         run: gh pr merge --auto --squash "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # An open update gets no new event until Dependabot pushes again. If the job above failed on it, or was
+  # repaired later, it would stay open for ever. This runs only on the timer, from the file on main, takes
+  # no input and runs no code from the pull request.
+  catch-up:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule'
+    steps:
+      - name: Merge minor/patch updates that are still open
+        shell: bash
+        run: |
+          prs=$(gh pr list --app dependabot --base main --limit 100 --json number,headRefOid,isDraft,autoMergeRequest \
+            --jq '.[] | select((.isDraft or .autoMergeRequest) | not) | "\(.number) \(.headRefOid)"')
+          failed=0
+          while read -r number head; do
+            [ -n "$number" ] || continue
+            # Exactly one commit, written by Dependabot and signed by GitHub, where every update is minor or patch.
+            ok=$(gh api "repos/$GH_REPO/pulls/$number/commits" | jq --arg head "$head" '
+              length == 1 and (.[0]
+                | .sha == $head and .author.login == "dependabot[bot]" and .committer.login == "web-flow"
+                  and .commit.verification.verified
+                  and (.commit.message | split("\n") | map(select(test("^- dependency-name:"))) as $names
+                    | map(select(test("^ +update-type:")) | sub("^ +update-type: *"; "")) as $types
+                    | ($types | length) > 0 and ($types | length) == ($names | length)
+                      and ($types - ["version-update:semver-minor", "version-update:semver-patch"]) == []))') \
+              || { echo "::error::#$number: could not be checked"; failed=1; continue; }
+            if [ "$ok" != true ]; then
+              echo "#$number: left for a person"
+              continue
+            fi
+            echo "#$number: auto-merge"
+            # As above: waits for the required "Layer checks passed" check.
+            gh pr merge --auto --squash --match-head-commit "$head" "$number" || failed=1
+          done <<< "$prs"
+          exit "$failed"
+        env:
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
